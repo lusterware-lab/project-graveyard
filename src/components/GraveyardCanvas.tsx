@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 
 interface TombstoneData {
   id: number;
@@ -10,6 +10,74 @@ interface TombstoneData {
   cause: string;
   epitaph: string;
 }
+
+// ── Template banks ────────────────────────────────────────────────────────────
+
+const CAUSES = [
+  "Sponsor departed for a senior role elsewhere.",
+  "Three stakeholders, two roadmaps, one timeline, zero agreement.",
+  "Scope expanded until forward motion became geometrically impossible.",
+  "A reorg arrived before the first sprint review.",
+  "The vendor sunset the integration it was built on.",
+  "Budget was reallocated to a higher-priority initiative.",
+  "The champion left. The replacement had different priorities.",
+  "Two teams were asked to share ownership. Neither did.",
+  "The proof of concept was approved. The full build never was.",
+  "Technical debt from the legacy system proved insurmountable.",
+  "The business case was approved the same week the market shifted.",
+  "It required buy-in from six teams. Five said yes.",
+  "The data it needed never arrived in a usable format.",
+  "Leadership changed. So did the strategy.",
+  "The pilot launched. The scale-up was always next quarter.",
+];
+
+const EPITAPHS = [
+  "It worked great in the sandbox.",
+  "It had beautiful wireframes.",
+  "The demo went well.",
+  "Everyone agreed it was a great idea.",
+  "The requirements were almost finalized.",
+  "Phase two was going to fix everything.",
+  "The ROI was definitely there.",
+  "We still have the Confluence page.",
+  "The kickoff was excellent.",
+  "At least we learned a lot.",
+  "It's still running in production, technically.",
+  "The pilot results were promising.",
+  "We just needed a little more time.",
+  "Someone said they'd circle back.",
+  "The steering committee loved the deck.",
+];
+
+// ── Deterministic hash so same inputs → same tombstone ────────────────────────
+
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+function generateTombstone(
+  name: string,
+  description: string
+): Omit<TombstoneData, "id"> {
+  const seed = hashStr(name + description);
+  const bornYear = 2015 + (seed % 9);               // 2015–2023
+  const diedYear = Math.min(bornYear + (seed % 3), 2024); // 0–2 yrs later
+  const cause = CAUSES[(seed >> 4) % CAUSES.length];
+  const epitaph = EPITAPHS[(seed >> 8) % EPITAPHS.length];
+  return {
+    name,
+    born: String(bornYear),
+    died: String(diedYear),
+    cause,
+    epitaph,
+  };
+}
+
+// ── Seed stones ───────────────────────────────────────────────────────────────
 
 const SEEDS: Omit<TombstoneData, "id">[] = [
   {
@@ -30,23 +98,61 @@ const SEEDS: Omit<TombstoneData, "id">[] = [
     name: "The Customer 360 Portal",
     born: "2020",
     died: "2021",
-    cause:
-      "Sales wanted one thing. Marketing wanted another. Engineering wanted to go home.",
+    cause: "Sales wanted one thing. Marketing wanted another. Engineering wanted to go home.",
     epitaph: "It had beautiful wireframes.",
   },
 ];
 
-function Tombstone({ stone }: { stone: TombstoneData }) {
+// ── Tombstone card ────────────────────────────────────────────────────────────
+
+function Tombstone({
+  stone,
+  onRemove,
+}: {
+  stone: TombstoneData;
+  onRemove: (id: number) => void;
+}) {
   return (
     <div
+      className="group"
       style={{
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         margin: "0 14px 0",
         animation: "dropIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both",
+        position: "relative",
       }}
     >
+      {/* Remove button */}
+      <button
+        onClick={() => onRemove(stone.id)}
+        className="opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+        style={{
+          position: "absolute",
+          top: "-10px",
+          right: "-4px",
+          zIndex: 10,
+          width: "22px",
+          height: "22px",
+          borderRadius: "50%",
+          background: "#2a2825",
+          border: "1px solid #5c5750",
+          color: "#8a8278",
+          fontSize: "13px",
+          lineHeight: 1,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 0,
+        }}
+        title="Remove"
+        aria-label={`Remove ${stone.name}`}
+      >
+        ×
+      </button>
+
       {/* Stone body */}
       <div
         style={{
@@ -75,7 +181,6 @@ function Tombstone({ stone }: { stone: TombstoneData }) {
             pointerEvents: "none",
           }}
         />
-        {/* Vertical grain */}
         <div
           style={{
             position: "absolute",
@@ -85,7 +190,7 @@ function Tombstone({ stone }: { stone: TombstoneData }) {
             pointerEvents: "none",
           }}
         />
-        {/* Moss tint at bottom */}
+        {/* Moss tint */}
         <div
           style={{
             position: "absolute",
@@ -100,7 +205,14 @@ function Tombstone({ stone }: { stone: TombstoneData }) {
         />
 
         {/* Content */}
-        <div style={{ position: "relative", zIndex: 1, textAlign: "center", width: "100%" }}>
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            textAlign: "center",
+            width: "100%",
+          }}
+        >
           <div
             style={{
               fontFamily: "'Special Elite', serif",
@@ -140,7 +252,8 @@ function Tombstone({ stone }: { stone: TombstoneData }) {
             style={{
               width: "44px",
               height: "1px",
-              background: "linear-gradient(90deg, transparent, #5c5750, transparent)",
+              background:
+                "linear-gradient(90deg, transparent, #5c5750, transparent)",
               margin: "0 auto 10px",
             }}
           />
@@ -184,82 +297,70 @@ function Tombstone({ stone }: { stone: TombstoneData }) {
   );
 }
 
-function LoadingDots() {
-  return (
-    <div style={{ display: "flex", gap: "6px", justifyContent: "center", padding: "8px 0" }}>
-      {[0, 1, 2].map((i) => (
-        <div
-          key={i}
-          style={{
-            width: "7px",
-            height: "7px",
-            borderRadius: "50%",
-            background: "#b8924a",
-            animation: `pulse 1.4s ease-in-out ${i * 0.16}s infinite`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
+// ── Main component ────────────────────────────────────────────────────────────
 
 export default function GraveyardCanvas() {
   const [tombstones, setTombstones] = useState<TombstoneData[]>(() =>
     SEEDS.slice(0, 3).map((s, i) => ({ ...s, id: i + 1 }))
   );
-  const [inputValue, setInputValue] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [projectName, setProjectName] = useState("");
+  const [description, setDescription] = useState("");
   const nextId = useRef(100);
+  const nameRef = useRef<HTMLInputElement>(null);
 
-  async function generate() {
-    const trimmed = inputValue.trim();
-    if (!trimmed || isLoading) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description: trimmed }),
-      });
-      if (!res.ok) {
-        const { error: msg } = await res.json().catch(() => ({ error: "Server error" }));
-        throw new Error(msg || `HTTP ${res.status}`);
-      }
-      const data = await res.json();
-      setTombstones((prev) => [
-        ...prev,
-        { ...data, id: nextId.current++ },
-      ]);
-      setInputValue("");
-      textareaRef.current?.focus();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
+  function engrave() {
+    const name = projectName.trim();
+    if (!name) {
+      nameRef.current?.focus();
+      return;
+    }
+    const stone = generateTombstone(name, description.trim());
+    setTombstones((prev) => [...prev, { ...stone, id: nextId.current++ }]);
+    setProjectName("");
+    setDescription("");
+    nameRef.current?.focus();
+  }
+
+  function handleNameKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") engrave();
+  }
+
+  function handleDescKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      engrave();
     }
   }
 
+  function removeTombstone(id: number) {
+    setTombstones((prev) => prev.filter((s) => s.id !== id));
+  }
+
   function addSeed() {
-    const seed = SEEDS[Math.floor(Math.random() * SEEDS.length)];
+    const seed = SEEDS[nextId.current % SEEDS.length];
     setTombstones((prev) => [...prev, { ...seed, id: nextId.current++ }]);
   }
 
   function clearAll() {
     setTombstones([]);
-    setError(null);
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      generate();
-    }
   }
 
   const showClosing = tombstones.length >= 5;
+
+  const inputStyle: React.CSSProperties = {
+    width: "100%",
+    background: "#1e1c18",
+    border: "1px solid #3d3a35",
+    borderRadius: "4px",
+    color: "#c9c0b0",
+    fontFamily: "'Crimson Pro', Georgia, serif",
+    fontSize: "15px",
+    lineHeight: 1.5,
+    padding: "10px 14px",
+    outline: "none",
+    boxSizing: "border-box",
+    caretColor: "#b8924a",
+  };
 
   return (
     <div
@@ -268,16 +369,10 @@ export default function GraveyardCanvas() {
         background: "var(--soil)",
         display: "flex",
         flexDirection: "column",
-        paddingBottom: "0",
       }}
     >
       {/* Header */}
-      <header
-        style={{
-          textAlign: "center",
-          padding: "48px 24px 28px",
-        }}
-      >
+      <header style={{ textAlign: "center", padding: "48px 24px 28px" }}>
         <div
           style={{
             fontFamily: "'Special Elite', serif",
@@ -317,7 +412,6 @@ export default function GraveyardCanvas() {
         >
           In memoriam — tools, dashboards, and initiatives we have loved and lost
         </p>
-        {/* Ornamental rule */}
         <div
           style={{
             display: "flex",
@@ -328,9 +422,23 @@ export default function GraveyardCanvas() {
             margin: "0 auto",
           }}
         >
-          <div style={{ flex: 1, height: "1px", background: "linear-gradient(90deg, transparent, #5c5750)" }} />
-          <span style={{ color: "#5c5750", fontSize: "14px", letterSpacing: "6px" }}>✦ ✦ ✦</span>
-          <div style={{ flex: 1, height: "1px", background: "linear-gradient(90deg, #5c5750, transparent)" }} />
+          <div
+            style={{
+              flex: 1,
+              height: "1px",
+              background: "linear-gradient(90deg, transparent, #5c5750)",
+            }}
+          />
+          <span style={{ color: "#5c5750", fontSize: "14px", letterSpacing: "6px" }}>
+            ✦ ✦ ✦
+          </span>
+          <div
+            style={{
+              flex: 1,
+              height: "1px",
+              background: "linear-gradient(90deg, #5c5750, transparent)",
+            }}
+          />
         </div>
       </header>
 
@@ -341,46 +449,80 @@ export default function GraveyardCanvas() {
           width: "100%",
           margin: "0 auto",
           padding: "0 24px 36px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
         }}
       >
-        <textarea
-          ref={textareaRef}
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="e.g. A customer-facing analytics portal we built in Q1…"
-          rows={3}
-          style={{
-            width: "100%",
-            background: "#1e1c18",
-            border: "1px solid #3d3a35",
-            borderRadius: "4px",
-            color: "#c9c0b0",
-            fontFamily: "'Crimson Pro', Georgia, serif",
-            fontSize: "15px",
-            lineHeight: 1.5,
-            padding: "12px 14px",
-            resize: "vertical",
-            outline: "none",
-            boxSizing: "border-box",
-            caretColor: "#b8924a",
-          }}
-        />
+        {/* Project name */}
+        <div>
+          <label
+            style={{
+              display: "block",
+              fontFamily: "'Special Elite', serif",
+              fontSize: "10px",
+              letterSpacing: "3px",
+              color: "#5c5750",
+              textTransform: "uppercase",
+              marginBottom: "5px",
+            }}
+          >
+            Project Name
+          </label>
+          <input
+            ref={nameRef}
+            type="text"
+            value={projectName}
+            onChange={(e) => setProjectName(e.target.value)}
+            onKeyDown={handleNameKey}
+            placeholder="e.g. The Customer 360 Portal"
+            style={inputStyle}
+          />
+        </div>
 
-        <div style={{ display: "flex", gap: "10px", marginTop: "10px", flexWrap: "wrap" }}>
+        {/* Description */}
+        <div>
+          <label
+            style={{
+              display: "block",
+              fontFamily: "'Special Elite', serif",
+              fontSize: "10px",
+              letterSpacing: "3px",
+              color: "#5c5750",
+              textTransform: "uppercase",
+              marginBottom: "5px",
+            }}
+          >
+            Description{" "}
+            <span style={{ color: "#3d3a35", letterSpacing: "1px", textTransform: "none" }}>
+              — optional, shapes the epitaph
+            </span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={handleDescKey}
+            placeholder="e.g. A reporting portal three teams were supposed to share, but couldn't agree on the schema…"
+            rows={3}
+            style={{ ...inputStyle, resize: "vertical" }}
+          />
+        </div>
+
+        {/* Buttons */}
+        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
           <button
-            onClick={generate}
-            disabled={isLoading || !inputValue.trim()}
+            onClick={engrave}
+            disabled={!projectName.trim()}
             style={{
               fontFamily: "'Special Elite', serif",
               fontSize: "12px",
               letterSpacing: "2px",
-              background: isLoading || !inputValue.trim() ? "#2a2825" : "#3d3a35",
-              color: isLoading || !inputValue.trim() ? "#5c5750" : "#c9c0b0",
-              border: "1px solid " + (isLoading || !inputValue.trim() ? "#2a2825" : "#5c5750"),
+              background: !projectName.trim() ? "#2a2825" : "#3d3a35",
+              color: !projectName.trim() ? "#5c5750" : "#c9c0b0",
+              border: `1px solid ${!projectName.trim() ? "#2a2825" : "#5c5750"}`,
               borderRadius: "3px",
               padding: "10px 22px",
-              cursor: isLoading || !inputValue.trim() ? "not-allowed" : "pointer",
+              cursor: !projectName.trim() ? "not-allowed" : "pointer",
               transition: "all 0.2s",
               textTransform: "uppercase",
             }}
@@ -400,15 +542,6 @@ export default function GraveyardCanvas() {
               borderRadius: "3px",
               padding: "10px 16px",
               cursor: "pointer",
-              transition: "color 0.2s, border-color 0.2s",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.color = "#a89f90";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#5c5750";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.color = "#8a8278";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#3d3a35";
             }}
           >
             Add a seed tombstone
@@ -426,44 +559,11 @@ export default function GraveyardCanvas() {
               borderRadius: "3px",
               padding: "10px 16px",
               cursor: "pointer",
-              transition: "color 0.2s, border-color 0.2s",
-            }}
-            onMouseEnter={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.color = "#8a8278";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#3d3a35";
-            }}
-            onMouseLeave={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.color = "#5c5750";
-              (e.currentTarget as HTMLButtonElement).style.borderColor = "#2a2825";
             }}
           >
             Clear the grounds
           </button>
         </div>
-
-        {isLoading && (
-          <div style={{ marginTop: "10px" }}>
-            <LoadingDots />
-          </div>
-        )}
-
-        {error && (
-          <div
-            style={{
-              marginTop: "10px",
-              padding: "10px 14px",
-              background: "rgba(80, 20, 20, 0.3)",
-              border: "1px solid rgba(180, 60, 60, 0.3)",
-              borderRadius: "3px",
-              fontFamily: "'Crimson Pro', Georgia, serif",
-              fontStyle: "italic",
-              fontSize: "13px",
-              color: "#b87070",
-            }}
-          >
-            {error}
-          </div>
-        )}
       </section>
 
       {/* Tombstone grid */}
@@ -480,7 +580,7 @@ export default function GraveyardCanvas() {
         }}
       >
         {tombstones.map((stone) => (
-          <Tombstone key={stone.id} stone={stone} />
+          <Tombstone key={stone.id} stone={stone} onRemove={removeTombstone} />
         ))}
 
         {tombstones.length === 0 && (
@@ -495,20 +595,13 @@ export default function GraveyardCanvas() {
               padding: "60px 0",
             }}
           >
-            The grounds are clear. Describe a fallen project to begin.
+            The grounds are clear. Name a fallen project to begin.
           </div>
         )}
       </section>
 
       {/* Ground bar */}
-      <div
-        style={{
-          width: "100%",
-          marginTop: "28px",
-          position: "relative",
-        }}
-      >
-        {/* Rough top edge */}
+      <div style={{ width: "100%", marginTop: "28px", position: "relative" }}>
         <svg
           viewBox="0 0 1200 24"
           preserveAspectRatio="none"
